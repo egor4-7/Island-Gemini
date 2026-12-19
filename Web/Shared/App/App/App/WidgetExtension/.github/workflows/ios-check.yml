@@ -1,0 +1,40 @@
+name: iOS Island CI Check
+
+on:
+  push:
+    branches: [main, beta]
+    paths:
+      - "ios/**"
+      - "web/**"
+      - ".github/workflows/ios-check.yml"
+  pull_request:
+    paths:
+      - "ios/**"
+      - "web/**"
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode.app
+
+      - name: List schemes and simulators
+        run: |
+          xcodebuild -list -project ios/GeminiIsland.xcodeproj
+          xcrun simctl list devices available | head -n 40
+
+      - name: Build for iPhone simulator (no signing)
+        run: |
+          xcodebuild \
+            -project ios/GeminiIsland.xcodeproj \
+            -scheme GeminiIsland \
+            -sdk iphonesimulator \
+            -destination 'platform=iOS Simulator,name=iPhone 16 Pro,OS=latest' \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
