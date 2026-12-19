@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gemini Island</title>
+  <style>
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: #0b0f17; color: #f8fafc; padding: 16px; }
+    .box { max-width: 520px; margin: 0 auto; background: #131a26; border-radius: 18px; padding: 16px; }
+    form { display: flex; gap: 8px; }
+    input { flex: 1; padding: 10px 12px; border-radius: 12px; border: 1px solid #334155; background: #0b0f17; color: #fff; }
+    button { padding: 10px 14px; border-radius: 12px; border: 0; background: #0f766e; color: #fff; font-weight: 600; cursor: pointer; }
+    .card { margin-top: 14px; padding: 12px; border-radius: 12px; background: #0b0f17; }
+    pre { font-size: 12px; color: #94a3b8; white-space: pre-wrap; margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <form id="cmdForm">
+      <input id="cmdInput" placeholder='/island radio звезда или /island end' required />
+      <button type="submit">Выполнить</button>
+    </form>
+    <div class="card">
+      <h3 id="cardTitle">Готов к командам</h3>
+      <ol id="cardSteps"></ol>
+    </div>
+    <pre id="log">islandBridge: ожидание</pre>
+  </div>
+
+  <script>
+    function dispatchBridgePayload(payload) {
+      const handler = window.webkit?.messageHandlers?.islandBridge;
+      if (handler && typeof handler.postMessage === "function") {
+        handler.postMessage(payload);
+        document.getElementById("log").textContent = "WKWebView -> islandBridge: " + JSON.stringify(payload);
+      } else {
+        document.getElementById("log").textContent = "Browser mock: " + JSON.stringify(payload);
+      }
+    }
+
+    function parseIslandCommand(raw) {
+      const text = String(raw || "").trim();
+      if (!text.startsWith("/island")) return { kind: "gemini", prompt: text };
+
+      const rest = text.replace(/^\/island\s*/i, "");
+      if (rest === "end") {
+        return {
+          kind: "bridge",
+          card: { title: "Сессия завершена", steps: ["Live Activity закрыт."] },
+          island: { action: "end", sessionTitle: "Gemini Island", phase: "Готово", summary: "Завершено", progress: 1 }
+        };
+      }
+      if (rest.toLowerCase().startsWith("radio")) {
+        const channel = rest.replace(/^radio\s*/i, "").trim() || "Радио Звезда — рассказы";
+        return {
+          kind: "bridge",
+          card: { title: "Эфир: " + channel, steps: ["HTTPS-поток активен.", "Статус отправлен в Dynamic Island."] },
+          island: { action: "update", sessionTitle: channel.slice(0, 32), phase: "LIVE", summary: "Эфир активен", progress: 0.7 }
+        };
+      }
+      const stepMatch = rest.match(/^step\s+(\d+)\/(\d+)\s*(.*)$/i);
+      if (stepMatch) {
+        const cur = Number(stepMatch[1]);
+        const total = Math.max(1, Number(stepMatch[2]));
+        const summary = (stepMatch[3] || `Шаг ${cur}/${total}`).trim();
+        return {
+          kind: "bridge",
+          card: { title: `Прогресс ${cur}/${total}`, steps: [summary] },
+          island: { action: "update", sessionTitle: "Gemini Island", phase: `${cur}/${total}`, summary: summary.slice(0, 40), progress: Math.min(1, cur / total) }
+        };
+      }
+      return { kind: "gemini", prompt: rest || text };
+    }
+
+    function renderCard(card) {
+      document.getElementById("cardTitle").textContent = card.title;
+      const ol = document.getElementById("cardSteps");
+      ol.innerHTML = "";
+      (card.steps || []).forEach((s) => {
+        const li = document.createElement("li");
+        li.textContent = s;
+        ol.appendChild(li);
+      });
+    }
+
+    document.getElementById("cmdForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const raw = document.getElementById("cmdInput").value;
+      const parsed = parseIslandCommand(raw);
+
+      if (parsed.kind === "bridge") {
+        renderCard(parsed.card);
+        dispatchBridgePayload(parsed.island);
+        return;
+      }
+
+      dispatchBridgePayload({ action: "update", sessionTitle: "Gemini Island", phase: "Думаю", summary: parsed.prompt.slice(0, 36), progress: 0.2 });
+      const res = await fetch("/api/gemini-island", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: parsed.prompt })
+      });
+      const data = await res.json();
+      renderCard(data.card);
+      dispatchBridgePayload(data.island);
+    });
+  </script>
+</body>
+</html>
