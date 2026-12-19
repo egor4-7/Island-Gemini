@@ -1,1 +1,300 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gemini Island</title>
+  <style>
+    :root {
+      --bg: #070a10;
+      --panel: #101724;
+      --card: #172133;
+      --ink: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #14b8a6;
+      --glow-opacity: 0.75;
+    }
+    body[data-glow="quiet"] { --glow-opacity: 0.32; }
+    body[data-glow="off"] { --glow-opacity: 0; }
 
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      display: flex;
+      justify-content: center;
+      padding: 18px 14px 40px;
+      overflow-x: hidden;
+    }
+
+    /* Декоративное свечение по краям экрана (не системный API iOS) */
+    .edge-glow {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 20;
+      opacity: var(--glow-opacity);
+      box-shadow:
+        inset 0 0 28px rgba(56, 189, 248, 0.55),
+        inset 0 0 64px rgba(168, 85, 247, 0.35),
+        inset 0 0 110px rgba(249, 115, 22, 0.22);
+      transition: opacity 0.25s ease, filter 0.25s ease;
+    }
+    .edge-glow.pulse {
+      filter: brightness(1.45);
+    }
+
+    .app {
+      width: 100%;
+      max-width: 460px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .island {
+      margin: 0 auto;
+      width: min(320px, 100%);
+      background: #000;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 28px;
+      padding: 10px 16px;
+      cursor: pointer;
+      transition: border-radius 0.2s ease, padding 0.2s ease;
+    }
+    .island.expanded {
+      width: 100%;
+      border-radius: 24px;
+      padding: 14px 16px;
+    }
+    .island-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 13px;
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #38bdf8;
+      flex: 0 0 auto;
+    }
+    .island-body {
+      display: none;
+      margin-top: 8px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .island.expanded .island-body { display: block; }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 22px;
+      padding: 14px;
+    }
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .seg { display: flex; gap: 4px; }
+    button {
+      font: inherit;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: var(--card);
+      color: var(--ink);
+      border-radius: 999px;
+      padding: 6px 11px;
+      font-size: 12px;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    button.active, button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #041312;
+      font-weight: 600;
+    }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    form { display: flex; gap: 8px; }
+    input {
+      flex: 1;
+      min-width: 0;
+      font: inherit;
+      font-size: 14px;
+      padding: 10px 12px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: #0b1019;
+      color: var(--ink);
+    }
+    .card {
+      margin-top: 12px;
+      padding: 12px;
+      border-radius: 16px;
+      background: var(--card);
+    }
+    .card h3 { margin: 0 0 6px; font-size: 15px; }
+    .card ol { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
+    .card li { margin-bottom: 4px; }
+    pre {
+      margin: 10px 0 0;
+      padding: 10px;
+      border-radius: 12px;
+      background: #070a10;
+      color: #94a3b8;
+      font-size: 11px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+  </style>
+</head>
+<body data-glow="accent">
+  <div class="edge-glow" id="edgeGlow"></div>
+
+  <main class="app">
+    <section class="island" id="island" title="Нажми для раскрытия">
+      <div class="island-top">
+        <span class="dot"></span>
+        <strong id="islandTitle">Gemini Island</strong>
+        <span id="islandPhase">Готов</span>
+      </div>
+      <div class="island-body" id="islandSummary">Ожидание команды (/island radio, /island step 2/3, /island end)</div>
+    </section>
+
+    <section class="panel">
+      <div class="toolbar">
+        <span>Свечение краёв</span>
+        <div class="seg">
+          <button type="button" data-glow="quiet">Тихо</button>
+          <button type="button" class="active" data-glow="accent">Акцент</button>
+          <button type="button" data-glow="off">Выкл</button>
+        </div>
+      </div>
+
+      <div class="chips">
+        <button type="button" data-cmd='/island radio Радио Звезда — рассказы'>Эфир</button>
+        <button type="button" data-cmd='/island step 2/3 Проверка моста'>Шаг 2/3</button>
+        <button type="button" data-cmd='/island end'>Завершить</button>
+      </div>
+
+      <form id="cmdForm">
+        <input id="cmdInput" type="text" placeholder="/island radio звезда или свой вопрос..." required />
+        <button class="primary" type="submit">Пуск</button>
+      </form>
+
+      <div class="card">
+        <h3 id="cardTitle">Готов к работе</h3>
+        <ol id="cardSteps">
+          <li>Введите команду /island или обычный запрос.</li>
+          <li>Нажмите на остров сверху, чтобы раскрыть детали.</li>
+        </ol>
+        <pre id="bridgeLog">islandBridge: режим превью в браузере</pre>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const islandEl = document.getElementById("island");
+    const glowEl = document.getElementById("edgeGlow");
+
+    islandEl.addEventListener("click", () => {
+      islandEl.classList.toggle("expanded");
+    });
+
+    document.querySelectorAll("[data-glow]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const mode = btn.dataset.glow;
+        document.body.dataset.glow = mode;
+        document.querySelectorAll("[data-glow]").forEach((b) => b.classList.toggle("active", b === btn));
+      });
+    });
+
+    function pulseGlow() {
+      glowEl.classList.add("pulse");
+      setTimeout(() => glowEl.classList.remove("pulse"), 450);
+    }
+
+    function dispatchBridge(payload) {
+      pulseGlow();
+      document.getElementById("islandTitle").textContent = payload.sessionTitle || "Gemini Island";
+      document.getElementById("islandPhase").textContent = payload.phase || "LIVE";
+      document.getElementById("islandSummary").textContent = payload.summary || "";
+
+      const handler = window.webkit?.messageHandlers?.islandBridge;
+      if (handler && typeof handler.postMessage === "function") {
+        handler.postMessage(payload);
+        document.getElementById("bridgeLog").textContent = "WKWebView -> islandBridge: " + JSON.stringify(payload);
+      } else {
+        document.getElementById("bridgeLog").textContent = "Browser mock: " + JSON.stringify(payload);
+      }
+    }
+
+    function renderCard(title, steps) {
+      document.getElementById("cardTitle").textContent = title;
+      const ol = document.getElementById("cardSteps");
+      ol.innerHTML = "";
+      steps.forEach((s) => {
+        const li = document.createElement("li");
+        li.textContent = s;
+        ol.appendChild(li);
+      });
+    }
+
+    function runCommand(raw) {
+      const text = raw.trim();
+      if (!text) return;
+
+      if (text === "/island end") {
+        renderCard("Live Activity завершён", ["Остров переведён в состояние «Готово»."]);
+        dispatchBridge({ action: "end", sessionTitle: "Gemini Island", phase: "Готово", summary: "Завершено", progress: 1 });
+        return;
+      }
+
+      if (text.toLowerCase().startsWith("/island radio")) {
+        const channel = text.replace(/^\/island\s+radio\s*/i, "").trim() || "Радио Звезда — рассказы";
+        renderCard("Эфир: " + channel, ["Поток выбран.", "Статус LIVE отправлен в мост."]);
+        dispatchBridge({ action: "update", sessionTitle: channel.slice(0, 32), phase: "LIVE", summary: "Эфир активен", progress: 0.7 });
+        return;
+      }
+
+      const stepMatch = text.match(/^\/island\s+step\s+(\d+)\/(\d+)\s*(.*)$/i);
+      if (stepMatch) {
+        const cur = Number(stepMatch[1]);
+        const total = Math.max(1, Number(stepMatch[2]));
+        const summary = (stepMatch[3] || `Шаг ${cur} из ${total}`).trim();
+        renderCard(`Прогресс ${cur}/${total}`, [summary]);
+        dispatchBridge({ action: "update", sessionTitle: "Gemini Island", phase: `${cur}/${total}`, summary: summary.slice(0, 40), progress: Math.min(1, cur / total) });
+        return;
+      }
+
+      renderCard("Локальный режим без бэкенда", [
+        "Для реальных ответов Gemini подключи POST /api/gemini-island.",
+        `Запрос: ${text}`
+      ]);
+      dispatchBridge({ action: "update", sessionTitle: "Gemini Island", phase: "Запрос", summary: text.slice(0, 40), progress: 0.5 });
+    }
+
+    document.querySelectorAll("[data-cmd]").forEach((btn) => {
+      btn.addEventListener("click", () => runCommand(btn.dataset.cmd));
+    });
+
+    document.getElementById("cmdForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      runCommand(document.getElementById("cmdInput").value);
+    });
+  </script>
+</body>
+</html>
